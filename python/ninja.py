@@ -16,6 +16,8 @@ from bridge import run_core, core_version
 from renderer import render, render_markdown
 from config import load_config, apply_profile, merge_cli, DEFAULT_CONFIG
 from cache import cache_read, cache_write
+from dns_hosting import dns_hosting_summary
+from db_scoring import enrich_databases
 
 VERSION = "1.1.0"
 
@@ -80,7 +82,7 @@ class PageParser(HTMLParser):
 
 
 def analyze(url, timeout=15, user_agent=None, verbose=False, debug=False, html_limit=300000,
-           retries=2, retry_delay=1, connect_timeout=5):
+           retries=2, retry_delay=1, connect_timeout=5, dns_first=False, show_dns=False):
     if user_agent is None:
         user_agent = USER_AGENT
     url = normalize_url(url)
@@ -165,6 +167,17 @@ def analyze(url, timeout=15, user_agent=None, verbose=False, debug=False, html_l
     }
     if verbose:
         data["headers"] = headers
+    if dns_first:
+        try:
+            host_summary = dns_hosting_summary(url)
+            data = enrich_databases(data, host_summary)
+            if show_dns or debug:
+                print(f"[dns] providers={host_summary.get('providers')}", file=sys.stderr)
+                if show_dns:
+                    print(f"[dns] records={host_summary.get('records')}", file=sys.stderr)
+        except Exception as e:
+            if debug:
+                print(f"[debug] dns hosting failed: {e}", file=sys.stderr)
     if debug:
         print(f"[debug] techs={len(data['technologies'])} langs={len(data['programming_languages'])} dbs={len(data['databases'])}", file=sys.stderr)
     return data
@@ -219,6 +232,8 @@ def main():
     parser.add_argument("--brute-paths", action="store_true", help="Brute-force common paths")
     parser.add_argument("--deep", action="store_true", help="Deep mode (crawl + probe)")
     parser.add_argument("--probe", action="store_true", help="Probe common endpoints")
+    parser.add_argument("--dns-first", action="store_true", help="Collect DNS/hosting before DB inference")
+    parser.add_argument("--show-dns", action="store_true", help="Show DNS/hosting summary")
     args = parser.parse_args()
 
     if args.core_path:
@@ -311,6 +326,8 @@ def main():
                 retries=int(cfg.get("retries", 2)),
                 retry_delay=int(cfg.get("retry_delay", 1)),
                 connect_timeout=int(cfg.get("connect_timeout", 5)),
+                dns_first=bool(args.dns_first or args.deep),
+                show_dns=bool(args.show_dns or args.debug),
             )
         except Exception as e:
             print(f"Error: {e}", file=sys.stderr)

@@ -1,0 +1,16 @@
+{
+  "supabase": {"db": "PostgreSQL", "confidence": 0.95},
+  "neon": {"db": "PostgreSQL", "confidence": 0.95},
+  "planetscale": {"db": "MySQL (Vitess)", "confidence": 0.95},
+  "firebase": {"db": "Firestore/Realtime DB", "confidence": 0.90},
+  "mongodb atlas": {"db": "MongoDB", "confidence": 0.95},
+  "upstash": {"db": "Redis", "confidence": 0.90},
+  "cpanel": {"db": "MySQL/MariaDB", "confidence": 0.80},
+  "hostinger": {"db": "MySQL/MariaDB", "confidence": 0.75},
+  "godaddy": {"db": "MySQL", "confidence": 0.70},
+  "bluehost": {"db": "MySQL", "confidence": 0.70},
+  "siteground": {"db": "MySQL", "confidence": 0.70},
+  "gcp": {"db": "PostgreSQL/MySQL", "confidence": 0.60},
+  "aws": {"db": "PostgreSQL/MySQL", "confidence": 0.60},
+  "azure": {"db": "PostgreSQL/MySQL/SQL Server", "confidence": 0.60}
+}

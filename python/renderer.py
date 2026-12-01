@@ -59,6 +59,12 @@ def render(data, verbose=False, no_color=False):
     else:
         console.print("  (none detected)")
 
+    providers = data.get("hosting_providers")
+    if providers:
+        console.print("\n[bold blue]Hosting/DNS providers[/bold blue]")
+        for p in providers:
+            console.print(f"  • {p}")
+
     console.print("\n[bold magenta]Database (guessed)[/bold magenta]")
     dbs = data.get("databases", [])
     if dbs:
