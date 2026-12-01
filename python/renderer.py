@@ -65,6 +65,15 @@ def render(data, verbose=False, no_color=False):
         for p in providers:
             console.print(f"  • {p}")
 
+    sqlerrs = data.get("sql_errors", [])
+    sqli = data.get("sql_injection", [])
+    if sqlerrs or sqli:
+        console.print("\n[bold red]SQL error / injection hints[/bold red]")
+        for e in sqlerrs:
+            console.print(f"  • {e.get('name')} — {e.get('evidence')} (conf: {e.get('confidence',1.0):.2f})")
+        for e in sqli:
+            console.print(f"  • {e.get('name')} — {e.get('evidence')} (conf: {e.get('confidence',1.0):.2f})")
+
     console.print("\n[bold magenta]Database (guessed)[/bold magenta]")
     dbs = data.get("databases", [])
     if dbs:
@@ -154,6 +163,15 @@ def render_markdown(data):
     else:
         lines.append("_none detected_")
     lines.append("")
+    sqlerrs = data.get("sql_errors", [])
+    sqli = data.get("sql_injection", [])
+    if sqlerrs or sqli:
+        lines.append("")
+        lines.append("## SQL Error / Injection Hints")
+        lines.append("")
+        for e in sqlerrs + sqli:
+            lines.append(f"- {e.get('name')} — {e.get('evidence')} (conf: {e.get('confidence',1.0):.2f})")
+
     lines.append("## Database (guessed)")
     lines.append("")
     dbs = data.get("databases", [])

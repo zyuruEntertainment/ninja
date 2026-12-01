@@ -21,6 +21,7 @@ Commands:
   analyze [url]        Analyze URL (uses domain if no url)
   subdomains [flags]   Discover subdomains
   pages                Discover public + hidden pages
+  sqlmap [url] [opts]   Run SQL injection testing (sqlmap engine)
   crawl [opts]         Crawl site
   tech                 Show technologies from last analyze
   export <fmt> <file>  Export last result
@@ -118,6 +119,20 @@ def run_shell(domain):
                 print("Unsupported format")
                 continue
             print(f"Saved to {path}")
+            continue
+
+        if cmd in ("sqlmap", "sqli", "inject"):
+            from sqlmap_runner import run_sqlmap
+            if args and not args[0].startswith("-"):
+                url = args[0]
+                rest = args[1:]
+            else:
+                url = session.domain
+                rest = args
+            try:
+                run_sqlmap(args=rest, url=url)
+            except Exception as e:
+                print(f"sqlmap error: {e}")
             continue
 
         print(f"Unknown command: {cmd}. Type 'help'.")

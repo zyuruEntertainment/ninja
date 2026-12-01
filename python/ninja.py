@@ -157,6 +157,8 @@ def analyze(url, timeout=15, user_agent=None, verbose=False, debug=False, html_l
         "social_links": core.get("social_links", {}),
         "emails": core.get("emails", []),
         "phones": core.get("phones", []),
+        "sql_errors": core.get("sql_errors", []),
+        "sql_injection": core.get("sql_injection", []),
         "counts": {
             "links": len(parsed.links),
             "images": len(parsed.images),
@@ -192,6 +194,17 @@ def main():
         import shell
         shell.run_shell(sys.argv[2])
         sys.exit(0)
+
+    if len(sys.argv) > 1 and sys.argv[1] in ("sqlmap", "sqli", "inject"):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from sqlmap_runner import run_sqlmap
+        rest = sys.argv[2:]
+        url = None
+        if rest and not rest[0].startswith("-"):
+            url = rest[0]
+            rest = rest[1:]
+        rc = run_sqlmap(args=rest, url=url)
+        sys.exit(rc)
 
     parser = argparse.ArgumentParser(
         prog="ninja",

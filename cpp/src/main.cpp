@@ -6,6 +6,7 @@
 #include "detectors/content_language_detector.hpp"
 #include "detectors/social_detector.hpp"
 #include "detectors/contact_detector.hpp"
+#include "detectors/sql_error_detector.hpp"
 #include "json_escape.hpp"
 
 #include <cstdint>
@@ -98,6 +99,7 @@ int main(int argc, char** argv) {
     reg.add(std::make_unique<ninja::ContentLanguageDetector>());
     reg.add(std::make_unique<ninja::SocialDetector>());
     reg.add(std::make_unique<ninja::ContactDetector>());
+    reg.add(std::make_unique<ninja::SqlErrorDetector>());
 
     auto results = reg.runAll(ctx);
 
@@ -165,6 +167,30 @@ int main(int argc, char** argv) {
         if (!first) std::cout << ",";
         std::cout << "\"" << jsonEscape(f.name) << "\"";
         first = false;
+    }
+    std::cout << "]";
+
+    // sql errors / injection hints
+    std::cout << ",\"sql_errors\":[";
+    first = true;
+    if (results.count("sql_error")) {
+        for (const auto& f : results.at("sql_error")) {
+            if (f.category != "sql_errors") continue;
+            if (!first) std::cout << ",";
+            std::cout << "{\"name\":\"" << jsonEscape(f.name) << "\",\"evidence\":\"" << jsonEscape(f.evidence) << "\",\"confidence\":" << f.confidence << "}";
+            first = false;
+        }
+    }
+    std::cout << "],";
+    std::cout << "\"sql_injection\":[";
+    first = true;
+    if (results.count("sql_error")) {
+        for (const auto& f : results.at("sql_error")) {
+            if (f.category != "sql_injection") continue;
+            if (!first) std::cout << ",";
+            std::cout << "{\"name\":\"" << jsonEscape(f.name) << "\",\"evidence\":\"" << jsonEscape(f.evidence) << "\",\"confidence\":" << f.confidence << "}";
+            first = false;
+        }
     }
     std::cout << "]";
 
