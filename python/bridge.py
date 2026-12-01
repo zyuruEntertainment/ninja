@@ -25,6 +25,18 @@ def find_core():
     )
 
 
+def core_version():
+    try:
+        core = find_core()
+        proc = subprocess.run([core, "--version"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        out = (proc.stdout or "").strip()
+        if not out:
+            out = (proc.stderr or "").strip()
+        return out or "unknown"
+    except Exception:
+        return "unknown"
+
+
 def run_core(context):
     core = find_core()
     magic = b"NINJA1\0"

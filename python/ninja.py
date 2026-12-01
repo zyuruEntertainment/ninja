@@ -11,9 +11,13 @@ from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fetcher import fetch, normalize_url, USER_AGENT
-from bridge import run_core
-from renderer import render
+from fetcher import fetch, normalize_url, USER_AGENT, network_check
+from bridge import run_core, core_version
+from renderer import render, render_markdown
+from config import load_config, apply_profile, merge_cli, DEFAULT_CONFIG
+from cache import cache_read, cache_write
+
+VERSION = "1.1.0"
 
 
 class PageParser(HTMLParser):
@@ -75,16 +79,26 @@ class PageParser(HTMLParser):
             self.title += data
 
 
-def analyze(url, timeout=15, user_agent=USER_AGENT, verbose=False):
+def analyze(url, timeout=15, user_agent=None, verbose=False, debug=False):
+    if user_agent is None:
+        user_agent = USER_AGENT
     url = normalize_url(url)
+
+    if debug:
+        print(f"[debug] normalized url: {url}", file=sys.stderr)
+
+    if debug:
+        t0 = time.time()
     resp, session, elapsed = fetch(url, timeout, user_agent)
+    if debug:
+        print(f"[debug] fetch done in {time.time()-t0:.3f}s status={resp.status_code}", file=sys.stderr)
+
     final_url = resp.url
     headers = dict(resp.headers)
     html_text = resp.text
-
-    # Truncate very large pages to keep analysis responsive
     if len(html_text) > 300000:
         html_text = html_text[:300000]
+
     parsed = PageParser()
     try:
         parsed.feed(html_text)
@@ -93,7 +107,6 @@ def analyze(url, timeout=15, user_agent=USER_AGENT, verbose=False):
 
     cookies = session.cookies.get_dict()
 
-    # basic ip
     try:
         ip = socket.gethostbyname(urlsplit(final_url).hostname)
     except Exception:
@@ -107,7 +120,11 @@ def analyze(url, timeout=15, user_agent=USER_AGENT, verbose=False):
         "title": parsed.title.strip(),
         "html": html_text,
     }
+    if debug:
+        t0 = time.time()
     core = run_core(context)
+    if debug:
+        print(f"[debug] core done in {time.time()-t0:.3f}s", file=sys.stderr)
 
     data = {
         "input_url": url,
@@ -142,22 +159,38 @@ def analyze(url, timeout=15, user_agent=USER_AGENT, verbose=False):
             "forms": len(parsed.forms),
         },
         "forms": parsed.forms,
-        "headers": headers if verbose else {},
     }
-    if not verbose:
-        data.pop("headers", None)
+    if verbose:
+        data["headers"] = headers
+    if debug:
+        print(f"[debug] techs={len(data['technologies'])} langs={len(data['programming_languages'])} dbs={len(data['databases'])}", file=sys.stderr)
     return data
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="ninja", description="Analyze a web URL (Python + C++ core).")
-    parser.add_argument("url", help="URL to analyze")
+    parser = argparse.ArgumentParser(
+        prog="ninja",
+        description="Analyze a web URL (Python + C++ core).",
+    )
+    parser.add_argument("url", nargs="?", help="URL to analyze")
+    parser.add_argument("--version", action="version", version=f"ninja {VERSION} (core: {core_version()})")
     parser.add_argument("--json", action="store_true", help="Output JSON")
-    parser.add_argument("--timeout", type=int, default=15, help="Request timeout (seconds)")
-    parser.add_argument("--user-agent", default=USER_AGENT, help="Custom User-Agent")
+    parser.add_argument("--format", choices=["table", "json", "markdown"], default=None, help="Output format")
+    parser.add_argument("--output", "-o", default=None, help="Write output to file")
+    parser.add_argument("--timeout", type=int, default=None, help="Request timeout (seconds)")
+    parser.add_argument("--user-agent", default=None, help="Custom User-Agent")
     parser.add_argument("--verbose", "-v", action="store_true", help="Verbose output")
+    parser.add_argument("--quiet", "-q", action="store_true", help="Suppress stdout output")
     parser.add_argument("--no-color", action="store_true", help="Disable colored output")
     parser.add_argument("--core-path", default=None, help="Path to ninja_core binary")
+    parser.add_argument("--config", default=None, help="Path to config file")
+    parser.add_argument("--profile", default=None, help="Config profile name")
+    parser.add_argument("--no-cache", action="store_true", help="Disable cache")
+    parser.add_argument("--refresh", action="store_true", help="Force refresh (ignore cache)")
+    parser.add_argument("--cache-ttl", type=int, default=None, help="Cache TTL in seconds")
+    parser.add_argument("--no-network-check", action="store_true", help="Skip network preflight check")
+    parser.add_argument("--debug", action="store_true", help="Debug output to stderr")
+    parser.add_argument("--trace", action="store_true", help="Trace output to stderr")
     args = parser.parse_args()
 
     if args.core_path:
@@ -166,16 +199,147 @@ def main():
     if args.no_color:
         os.environ["NO_COLOR"] = "1"
 
-    try:
-        data = analyze(args.url, timeout=args.timeout, user_agent=args.user_agent, verbose=args.verbose)
-    except Exception as e:
-        print(f"Error: {e}", file=sys.stderr)
-        sys.exit(1)
+    if not args.url:
+        parser.error("url is required")
 
-    if args.json:
-        print(json.dumps(data, indent=2, ensure_ascii=False, default=str))
+    cfg, cfg_path = load_config(args.config)
+    if args.profile:
+        try:
+            cfg = apply_profile(cfg, args.profile)
+        except ValueError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
     else:
-        render(data, verbose=args.verbose, no_color=args.no_color)
+        # profile from config
+        if cfg.get("profile"):
+            try:
+                cfg = apply_profile(cfg, cfg.get("profile"))
+            except ValueError as e:
+                print(f"Error: {e}", file=sys.stderr)
+                sys.exit(1)
+
+    # sentinel for user-agent default
+    ua_arg = args.user_agent
+    if ua_arg is None:
+        ua_arg = "DEFAULT" if cfg.get("user_agent") is None else cfg.get("user_agent")
+    # merge cli into cfg
+    ns = argparse.Namespace(**vars(args))
+    ns.user_agent = ua_arg
+    cfg = merge_cli(cfg, ns)
+
+    if args.trace:
+        cfg["debug"] = True
+    debug = bool(cfg.get("debug", False) or args.debug or args.trace)
+
+    # format default
+    fmt = args.format or cfg.get("format", "table")
+    if args.json:
+        fmt = "json"
+
+    timeout = int(cfg.get("timeout", 15))
+    user_agent = cfg.get("user_agent")
+    if user_agent == "DEFAULT":
+        user_agent = None
+    cache_enabled = bool(cfg.get("cache", True)) and not args.no_cache
+    cache_ttl = args.cache_ttl if args.cache_ttl is not None else int(cfg.get("cache_ttl", 600))
+    network_check_enabled = bool(cfg.get("network_check", True)) and not args.no_network_check
+
+    url = normalize_url(args.url)
+
+    # network check
+    if network_check_enabled:
+        try:
+            if debug:
+                print("[debug] running network check", file=sys.stderr)
+            network_check(url, timeout=min(5, timeout))
+        except Exception as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
+
+    # cache lookup
+    data = None
+    if cache_enabled and not args.refresh:
+        data = cache_read(url, cache_ttl)
+        if data is not None and debug:
+            print("[debug] cache hit", file=sys.stderr)
+
+    if data is None:
+        try:
+            data = analyze(
+                url,
+                timeout=timeout,
+                user_agent=user_agent,
+                verbose=bool(cfg.get("verbose", False) or args.verbose),
+                debug=debug,
+            )
+        except Exception as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
+        if cache_enabled:
+            try:
+                cache_write(url, data)
+            except Exception as e:
+                if debug:
+                    print(f"[debug] cache write failed: {e}", file=sys.stderr)
+
+    # render
+    quiet = bool(cfg.get("quiet", False) or args.quiet)
+    color = bool(cfg.get("color", True)) and not args.no_color
+
+    if fmt == "json":
+        out_text = json.dumps(data, indent=2, ensure_ascii=False, default=str)
+    elif fmt == "markdown":
+        out_text = render_markdown(data)
+    else:
+        # table: use rich render to string
+        from io import StringIO
+        from rich.console import Console
+        buf = StringIO()
+        console = Console(file=buf, force_terminal=color, no_color=not color)
+        # temporarily render into buffer by calling render with console? render creates own console.
+        # Fallback: call render (prints to stdout) unless output/quiet handling.
+        out_text = None
+
+    if args.output:
+        if out_text is None:
+            # render table to file via rich console file
+            from rich.console import Console
+            f = open(args.output, "w", encoding="utf-8")
+            console = Console(file=f, force_terminal=color, no_color=not color)
+            # monkey: call render but it creates its own Console; instead replicate? 
+            # Simpler: use render to stdout then also? We'll handle below.
+            f.close()
+        # We'll handle table output separately
+        pass
+
+    # Handle table format output
+    if fmt == "table" and out_text is None:
+        if args.output:
+            # render to file
+            from rich.console import Console
+            f = open(args.output, "w", encoding="utf-8")
+            console = Console(file=f, no_color=not color)
+            # render uses its own console; to capture, temporarily redirect stdout
+            import contextlib
+            with contextlib.redirect_stdout(f):
+                render(data, verbose=bool(cfg.get("verbose", False) or args.verbose), no_color=not color)
+            f.close()
+            if not quiet:
+                print(f"Saved output to {args.output}")
+            return
+        if not quiet:
+            render(data, verbose=bool(cfg.get("verbose", False) or args.verbose), no_color=not color)
+        return
+
+    # For json/markdown
+    if args.output:
+        with open(args.output, "w", encoding="utf-8") as f:
+            f.write(out_text + "\n")
+        if not quiet:
+            print(f"Saved output to {args.output}")
+    else:
+        if not quiet:
+            print(out_text)
 
 
 if __name__ == "__main__":

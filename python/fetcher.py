@@ -17,6 +17,23 @@ def normalize_url(url):
     return url
 
 
+import socket
+from urllib.parse import urlparse
+
+
+def network_check(url, timeout=5):
+    parsed = urlparse(url if "://" in url else "https://" + url)
+    host = parsed.hostname
+    if not host:
+        raise ValueError("invalid host")
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            pass
+    except Exception as e:
+        raise RuntimeError(f"network check failed for {host}:{port}: {e}")
+
+
 def fetch(url, timeout=15, user_agent=USER_AGENT):
     session = requests.Session()
     session.headers.update({

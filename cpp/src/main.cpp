@@ -32,7 +32,15 @@ std::string readSection(std::istream& in) {
 
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "--version" || arg == "-V") {
+            std::cout << "ninja_core 1.1.0\n";
+            return 0;
+        }
+    }
+
     char magic[7];
     if (!readExact(std::cin, magic, 7)) {
         std::cerr << "bad input: missing magic\n";

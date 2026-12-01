@@ -98,3 +98,84 @@ def render(data, verbose=False, no_color=False):
         console.print("\n[bold]Headers[/bold]")
         for k, v in data.get("headers", {}).items():
             console.print(f"  {k}: {v}")
+
+
+def render_markdown(data):
+    lines = []
+    lines.append(f"# ninja web analyzer")
+    lines.append("")
+    lines.append(f"**URL:** {data['final_url']}")
+    lines.append("")
+    lines.append("## Summary")
+    lines.append("")
+    lines.append(f"- Status: {data['status_code']}")
+    lines.append(f"- Redirected: {data['redirected']}")
+    lines.append(f"- Response time: {data['response_time_sec']}s")
+    lines.append(f"- IP: {data.get('ip') or '-'}")
+    lines.append(f"- HTTPS: {data['https']}")
+    lines.append(f"- Content-Type: {data.get('content_type') or '-'}")
+    lines.append(f"- Page size: {data['page_size_bytes']} bytes")
+    lines.append(f"- Server: {data.get('server') or '-'}")
+    lines.append(f"- X-Powered-By: {data.get('powered_by') or '-'}")
+    lines.append(f"- Generator: {data.get('generator') or '-'}")
+    lines.append(f"- Title: {data.get('title') or '-'}")
+    lines.append(f"- Meta description: {(data.get('meta_description') or '-')[:200]}")
+    lines.append(f"- HTML lang: {data.get('html_lang') or '-'}")
+    lines.append(f"- Content language: {data.get('content_language', 'unknown')}")
+    lines.append("")
+    lines.append("## Technologies")
+    lines.append("")
+    techs = data.get("technologies", [])
+    if techs:
+        lines.append("| Technology | Category |")
+        lines.append("|---|---|")
+        for t in techs:
+            lines.append(f"| {t['name']} | {t['category']} |")
+    else:
+        lines.append("_none detected_")
+    lines.append("")
+    lines.append("## Programming / Backend Languages")
+    lines.append("")
+    langs = data.get("programming_languages", [])
+    if langs:
+        for l in langs:
+            lines.append(f"- {l}")
+    else:
+        lines.append("_none detected_")
+    lines.append("")
+    lines.append("## Database (guessed)")
+    lines.append("")
+    dbs = data.get("databases", [])
+    if dbs:
+        for db in dbs:
+            lines.append(f"- {db['name']} — {db['note']}")
+    else:
+        lines.append("_none detected_")
+    lines.append("")
+    lines.append("## Social Links")
+    lines.append("")
+    social = data.get("social_links", {})
+    if social:
+        for k, v in social.items():
+            lines.append(f"- {k}: {v}")
+    else:
+        lines.append("_none_")
+    lines.append("")
+    lines.append("## Contacts")
+    lines.append("")
+    emails = data.get("emails", [])
+    phones = data.get("phones", [])
+    if emails or phones:
+        for e in emails:
+            lines.append(f"- email: {e}")
+        for p in phones:
+            lines.append(f"- phone: {p}")
+    else:
+        lines.append("_none_")
+    lines.append("")
+    c = data.get("counts", {})
+    lines.append("## Page Stats")
+    lines.append("")
+    lines.append(f"links={c.get('links',0)} images={c.get('images',0)} scripts={c.get('scripts',0)} forms={c.get('forms',0)}")
+    lines.append("")
+    return "\n".join(lines)
