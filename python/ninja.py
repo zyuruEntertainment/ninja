@@ -8,7 +8,7 @@ import socket
 import sys
 import time
 from html.parser import HTMLParser
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fetcher import fetch, normalize_url, USER_AGENT, network_check
@@ -171,6 +171,15 @@ def analyze(url, timeout=15, user_agent=None, verbose=False, debug=False, html_l
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "shell":
+        if len(sys.argv) < 3:
+            print("Usage: ninja shell <domain>", file=sys.stderr)
+            sys.exit(1)
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import shell
+        shell.run_shell(sys.argv[2])
+        sys.exit(0)
+
     parser = argparse.ArgumentParser(
         prog="ninja",
         description="Analyze a web URL (Python + C++ core).",
@@ -199,6 +208,13 @@ def main():
     parser.add_argument("--html-limit", type=int, default=None, help="HTML size limit (bytes)")
     parser.add_argument("--debug", action="store_true", help="Debug output to stderr")
     parser.add_argument("--trace", action="store_true", help="Trace output to stderr")
+    parser.add_argument("--subdomains", action="store_true", help="Discover subdomains")
+    parser.add_argument("--active-subdomains", action="store_true", help="Active subdomain brute-force")
+    parser.add_argument("--all-pages", action="store_true", help="Discover all pages")
+    parser.add_argument("--hidden-pages", action="store_true", help="Discover hidden pages")
+    parser.add_argument("--brute-paths", action="store_true", help="Brute-force common paths")
+    parser.add_argument("--deep", action="store_true", help="Deep mode (crawl + probe)")
+    parser.add_argument("--probe", action="store_true", help="Probe common endpoints")
     args = parser.parse_args()
 
     if args.core_path:
@@ -302,8 +318,43 @@ def main():
                 if debug:
                     print(f"[debug] cache write failed: {e}", file=sys.stderr)
 
-    # render
     quiet = bool(cfg.get("quiet", False) or args.quiet)
+
+    # discovery / deep mode extensions
+    if args.subdomains or args.active_subdomains or args.all_pages or args.hidden_pages or args.brute_paths or args.deep or args.probe:
+        if not quiet:
+            print("\n[discovery]")
+        if args.subdomains or args.active_subdomains or args.deep:
+            from subdomains import discover_subdomains
+            res = discover_subdomains(url, active=args.active_subdomains)
+            if not quiet:
+                print(f"Subdomains found: {res['count']} (live={len(res['live'])}, hidden={len(res['hidden'])})")
+                for s in res["live"][:20]:
+                    print(f"  LIVE   {s['host']} ({s['status']})")
+                for s in res["hidden"][:20]:
+                    print(f"  HIDDEN {s['host']} ({s['status']})")
+        if args.all_pages or args.hidden_pages or args.brute_paths or args.deep:
+            from page_discovery import discover_public_pages, discover_hidden_pages
+            maxp = 50 if args.deep else 20
+            pub = discover_public_pages(url, max_pages=maxp)
+            hid = discover_hidden_pages(url)
+            if not quiet:
+                print(f"Public pages: {len(pub)}")
+                for p in pub[:15]:
+                    print(f"  {p['status']} {p['url']}")
+                print(f"Hidden pages: {len(hid['hidden'])}")
+                for h in hid["hidden"][:15]:
+                    print(f"  {h['status']} {h['url']}")
+
+        if args.deep or args.probe:
+            from probe import probe_endpoints
+            pres = probe_endpoints(url)
+            if not quiet:
+                print("Probe endpoints:")
+                for p in pres:
+                    print(f"  {p['status']} {p['path']} ({p['content_type']})")
+
+    # render
     color = bool(cfg.get("color", True)) and not args.no_color
 
     if fmt == "json":

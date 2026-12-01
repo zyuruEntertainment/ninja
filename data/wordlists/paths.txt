@@ -1,0 +1,8 @@
+/admin
+/login
+/wp-admin
+/api
+/.env
+/.git
+/backup
+/config
