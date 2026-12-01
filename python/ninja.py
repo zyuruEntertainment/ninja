@@ -210,6 +210,10 @@ def main():
     parser.add_argument("--trace", action="store_true", help="Trace output to stderr")
     parser.add_argument("--subdomains", action="store_true", help="Discover subdomains")
     parser.add_argument("--active-subdomains", action="store_true", help="Active subdomain brute-force")
+    parser.add_argument("--only-live", action="store_true", help="Show only live subdomains")
+    parser.add_argument("--only-hidden", action="store_true", help="Show only hidden subdomains")
+    parser.add_argument("--export-subdomains", default=None, help="Export subdomains to file")
+    parser.add_argument("--subdomain-cache-ttl", type=int, default=3600, help="Subdomain cache TTL")
     parser.add_argument("--all-pages", action="store_true", help="Discover all pages")
     parser.add_argument("--hidden-pages", action="store_true", help="Discover hidden pages")
     parser.add_argument("--brute-paths", action="store_true", help="Brute-force common paths")
@@ -326,13 +330,45 @@ def main():
             print("\n[discovery]")
         if args.subdomains or args.active_subdomains or args.deep:
             from subdomains import discover_subdomains
-            res = discover_subdomains(url, active=args.active_subdomains)
+            cache_key = "subdomain:" + url
+            cached = None
+            if not args.active_subdomains:
+                cached = cache_read(cache_key, args.subdomain_cache_ttl)
+            if cached is not None:
+                res = cached
+                if not quiet:
+                    print("[cache] subdomain cache hit")
+            else:
+                res = discover_subdomains(url, active=args.active_subdomains)
+                try:
+                    cache_write(cache_key, res)
+                except Exception:
+                    pass
             if not quiet:
                 print(f"Subdomains found: {res['count']} (live={len(res['live'])}, hidden={len(res['hidden'])})")
-                for s in res["live"][:20]:
-                    print(f"  LIVE   {s['host']} ({s['status']})")
-                for s in res["hidden"][:20]:
-                    print(f"  HIDDEN {s['host']} ({s['status']})")
+            live_list = res["live"]
+            hidden_list = res["hidden"]
+            if args.only_live:
+                hidden_list = []
+            if args.only_hidden:
+                live_list = []
+            if not quiet:
+                for s in live_list[:50]:
+                    print(f"  LIVE   {s['host']} ({s['status']}) {s.get('reason','')}")
+                for s in hidden_list[:50]:
+                    print(f"  HIDDEN {s['host']} ({s.get('status')}) {s.get('reason','')}")
+            if args.export_subdomains:
+                try:
+                    with open(args.export_subdomains, "w", encoding="utf-8") as f:
+                        for s in res["live"]:
+                            f.write(s["host"] + "\n")
+                        if not args.only_live:
+                            for s in res["hidden"]:
+                                f.write(s["host"] + "\n")
+                    if not quiet:
+                        print(f"Exported subdomains to {args.export_subdomains}")
+                except Exception as e:
+                    print(f"Export failed: {e}", file=sys.stderr)
         if args.all_pages or args.hidden_pages or args.brute_paths or args.deep:
             from page_discovery import discover_public_pages, discover_hidden_pages
             maxp = 50 if args.deep else 20
