@@ -116,21 +116,25 @@ const std::vector<Sig> SIGS = {
 }
 
 std::vector<Finding> TechDetector::detect(const Context& ctx) const {
-    std::string haystack;
-    haystack.reserve(ctx.html.size() + 4096);
-    haystack += ctx.url + "\n" + ctx.final_url + "\n";
-    for (const auto& kv : ctx.headers) haystack += kv.first + ": " + kv.second + "\n";
-    for (const auto& kv : ctx.cookies) haystack += kv.first + "=" + kv.second + "\n";
-    haystack += ctx.title + "\n";
-    std::string signals = extractSignals(ctx.html);
-    if (signals.size() > 200000) haystack += signals.substr(0, 200000);
-    else haystack += signals;
+    std::string headerHaystack;
+    headerHaystack += ctx.url + "\n" + ctx.final_url + "\n";
+    for (const auto& kv : ctx.headers) headerHaystack += kv.first + ": " + kv.second + "\n";
+    for (const auto& kv : ctx.cookies) headerHaystack += kv.first + "=" + kv.second + "\n";
+    headerHaystack += ctx.title + "\n";
+
+    std::string signalHaystack = extractSignals(ctx.html);
 
     std::vector<Finding> out;
     for (const auto& sig : SIGS) {
+        bool cloudish = sig.category.find("Cloud") != std::string::npos ||
+                       sig.category.find("CDN") != std::string::npos ||
+                       sig.category.find("Hosting") != std::string::npos;
         for (const auto& needle : sig.needles) {
-            if (containsIgnoreCase(haystack, needle)) {
-                out.push_back({sig.name, sig.category, 1.0, "matched: " + needle});
+            bool inHeader = containsIgnoreCase(headerHaystack, needle);
+            bool inSignal = !cloudish && containsIgnoreCase(signalHaystack, needle);
+            if (inHeader || inSignal) {
+                double conf = inHeader ? 1.0 : 0.8;
+                out.push_back({sig.name, sig.category, conf, "matched: " + needle});
                 break;
             }
         }

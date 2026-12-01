@@ -118,7 +118,7 @@ int main(int argc, char** argv) {
     first = true;
     for (const auto& f : results["technologies"]) {
         if (!first) std::cout << ",";
-        std::cout << "{\"name\":\"" << jsonEscape(f.name) << "\",\"category\":\"" << jsonEscape(f.category) << "\"}";
+        std::cout << "{\"name\":\"" << jsonEscape(f.name) << "\",\"category\":\"" << jsonEscape(f.category) << "\",\"confidence\":" << f.confidence << "}";
         first = false;
     }
     std::cout << "],";
@@ -128,7 +128,7 @@ int main(int argc, char** argv) {
     first = true;
     for (const auto& f : results["databases"]) {
         if (!first) std::cout << ",";
-        std::cout << "{\"name\":\"" << jsonEscape(f.name) << "\",\"note\":\"" << jsonEscape(f.evidence) << "\"}";
+        std::cout << "{\"name\":\"" << jsonEscape(f.name) << "\",\"note\":\"" << jsonEscape(f.evidence) << "\",\"confidence\":" << f.confidence << "}";
         first = false;
     }
     std::cout << "],";

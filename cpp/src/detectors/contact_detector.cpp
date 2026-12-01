@@ -22,7 +22,7 @@ std::vector<Finding> ContactDetector::detect(const Context& ctx) const {
         std::string v = it->str();
         if (seen.count("email:" + v)) continue;
         seen.insert("email:" + v);
-        out.push_back({v, "Email", 1.0, ""});
+        out.push_back({v, "Email", 0.9, ""});
         if (out.size() > 200) break;
     }
 
@@ -40,7 +40,7 @@ std::vector<Finding> ContactDetector::detect(const Context& ctx) const {
         if (digits.size() < 8) continue;
         if (seen.count("phone:" + v)) continue;
         seen.insert("phone:" + v);
-        out.push_back({v, "Phone", 1.0, ""});
+        out.push_back({v, "Phone", 0.7, ""});
     }
 
     // labeled phone numbers: phone/tel/call followed by number
@@ -54,7 +54,7 @@ std::vector<Finding> ContactDetector::detect(const Context& ctx) const {
         if (digits.size() < 8) continue;
         if (seen.count("phone:" + v)) continue;
         seen.insert("phone:" + v);
-        out.push_back({v, "Phone", 1.0, ""});
+        out.push_back({v, "Phone", 0.7, ""});
     }
 
     return out;

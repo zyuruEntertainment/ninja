@@ -40,9 +40,9 @@ std::vector<Finding> LanguageDetector::detect(const Context& ctx) const {
     std::string htmlL = toLower(ctx.html);
 
     std::vector<Finding> out;
-    auto add = [&](const std::string& name) {
+    auto add = [&](const std::string& name, double conf = 0.85) {
         for (const auto& f : out) if (f.name == name) return;
-        out.push_back({name, "Programming Language", 1.0, ""});
+        out.push_back({name, "Programming Language", conf, ""});
     };
 
     if (poweredL.find("php") != std::string::npos || htmlL.find("php") != std::string::npos ||

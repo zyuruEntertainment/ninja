@@ -13,7 +13,18 @@ DEFAULT_CONFIG = {
     "verbose": False,
     "debug": False,
     "profile": None,
-    "profiles": {},
+    "html_limit": 300000,
+    "retries": 2,
+    "retry_delay": 1,
+    "connect_timeout": 5,
+    "profiles": {
+        "fast": {
+            "timeout": 8,
+            "html_limit": 50000,
+            "cache_ttl": 120,
+            "retries": 1,
+        }
+    },
 }
 
 
@@ -87,4 +98,12 @@ def merge_cli(cfg, args):
         cfg["network_check"] = False
     if getattr(args, "user_agent", None) and args.user_agent != "DEFAULT":
         cfg["user_agent"] = args.user_agent
+    if getattr(args, "retry", None) is not None:
+        cfg["retries"] = args.retry
+    if getattr(args, "retry_delay", None) is not None:
+        cfg["retry_delay"] = args.retry_delay
+    if getattr(args, "connect_timeout", None) is not None:
+        cfg["connect_timeout"] = args.connect_timeout
+    if getattr(args, "html_limit", None) is not None:
+        cfg["html_limit"] = args.html_limit
     return cfg

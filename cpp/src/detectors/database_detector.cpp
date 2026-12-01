@@ -33,10 +33,10 @@ std::vector<Finding> DatabaseDetector::detect(const Context& ctx) const {
     else haystack += signals;
     std::string low = toLower(haystack);
 
-    std::map<std::string, std::string> db; // name -> note
+    std::map<std::string, std::pair<std::string, double>> db; // name -> {note, conf}
 
-    auto add = [&](const std::string& name, const std::string& note) {
-        if (db.find(name) == db.end()) db[name] = note;
+    auto add = [&](const std::string& name, const std::string& note, double conf = 0.7) {
+        if (db.find(name) == db.end()) db[name] = {note, conf};
     };
 
     // explicit mentions
@@ -87,7 +87,7 @@ std::vector<Finding> DatabaseDetector::detect(const Context& ctx) const {
     for (const auto& tech : techs) {
         auto it = defaults.find(tech);
         if (it != defaults.end()) {
-            add(it->second.db, "Inferred from " + tech + ": " + it->second.note);
+            add(it->second.db, "Inferred from " + tech + ": " + it->second.note, 0.6);
         }
     }
 
@@ -99,7 +99,7 @@ std::vector<Finding> DatabaseDetector::detect(const Context& ctx) const {
 
     std::vector<Finding> out;
     for (const auto& kv : db) {
-        out.push_back({kv.first, "Database", 1.0, kv.second});
+        out.push_back({kv.first, "Database", kv.second.second, kv.second.first});
     }
     return out;
 }

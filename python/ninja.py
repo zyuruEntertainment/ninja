@@ -79,7 +79,8 @@ class PageParser(HTMLParser):
             self.title += data
 
 
-def analyze(url, timeout=15, user_agent=None, verbose=False, debug=False):
+def analyze(url, timeout=15, user_agent=None, verbose=False, debug=False, html_limit=300000,
+           retries=2, retry_delay=1, connect_timeout=5):
     if user_agent is None:
         user_agent = USER_AGENT
     url = normalize_url(url)
@@ -89,15 +90,17 @@ def analyze(url, timeout=15, user_agent=None, verbose=False, debug=False):
 
     if debug:
         t0 = time.time()
-    resp, session, elapsed = fetch(url, timeout, user_agent)
+    resp, session, elapsed = fetch(url, timeout=timeout, user_agent=user_agent,
+                                 connect_timeout=connect_timeout, retries=retries,
+                                 retry_delay=retry_delay)
     if debug:
         print(f"[debug] fetch done in {time.time()-t0:.3f}s status={resp.status_code}", file=sys.stderr)
 
     final_url = resp.url
     headers = dict(resp.headers)
     html_text = resp.text
-    if len(html_text) > 300000:
-        html_text = html_text[:300000]
+    if len(html_text) > html_limit:
+        html_text = html_text[:html_limit]
 
     parsed = PageParser()
     try:
@@ -189,6 +192,11 @@ def main():
     parser.add_argument("--refresh", action="store_true", help="Force refresh (ignore cache)")
     parser.add_argument("--cache-ttl", type=int, default=None, help="Cache TTL in seconds")
     parser.add_argument("--no-network-check", action="store_true", help="Skip network preflight check")
+    parser.add_argument("--fast", action="store_true", help="Fast mode (smaller HTML, shorter timeout)")
+    parser.add_argument("--retry", type=int, default=None, help="Number of retries")
+    parser.add_argument("--retry-delay", type=int, default=None, help="Retry delay (seconds)")
+    parser.add_argument("--connect-timeout", type=int, default=None, help="Connect timeout (seconds)")
+    parser.add_argument("--html-limit", type=int, default=None, help="HTML size limit (bytes)")
     parser.add_argument("--debug", action="store_true", help="Debug output to stderr")
     parser.add_argument("--trace", action="store_true", help="Trace output to stderr")
     args = parser.parse_args()
@@ -217,6 +225,14 @@ def main():
             except ValueError as e:
                 print(f"Error: {e}", file=sys.stderr)
                 sys.exit(1)
+
+    if args.fast:
+        try:
+            cfg = apply_profile(cfg, "fast")
+        except ValueError:
+            pass
+        cfg["html_limit"] = min(int(cfg.get("html_limit", 300000)), 50000)
+        cfg["timeout"] = min(int(cfg.get("timeout", 15)), 8)
 
     # sentinel for user-agent default
     ua_arg = args.user_agent
@@ -271,6 +287,10 @@ def main():
                 user_agent=user_agent,
                 verbose=bool(cfg.get("verbose", False) or args.verbose),
                 debug=debug,
+                html_limit=int(cfg.get("html_limit", 300000)),
+                retries=int(cfg.get("retries", 2)),
+                retry_delay=int(cfg.get("retry_delay", 1)),
+                connect_timeout=int(cfg.get("connect_timeout", 5)),
             )
         except Exception as e:
             print(f"Error: {e}", file=sys.stderr)

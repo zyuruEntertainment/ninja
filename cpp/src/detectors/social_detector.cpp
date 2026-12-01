@@ -34,7 +34,7 @@ std::vector<Finding> SocialDetector::detect(const Context& ctx) const {
             std::string val = m.str(0);
             if (seen.count(p.name)) continue;
             seen.insert(p.name);
-            out.push_back({p.name, "Social", 1.0, val});
+            out.push_back({p.name, "Social", 0.8, val});
         }
     }
     return out;

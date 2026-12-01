@@ -74,7 +74,8 @@ std::vector<Finding> ContentLanguageDetector::detect(const Context& ctx) const {
         if (bestScore > 20) result = std::string(best) + " (guessed from text)";
     }
 
-    return {{result, "Content Language", 1.0, ""}};
+    double conf = (result.find("guessed") != std::string::npos) ? 0.5 : 0.9;
+    return {{result, "Content Language", conf, ""}};
 }
 
 } // namespace ninja

@@ -42,8 +42,11 @@ def render(data, verbose=False, no_color=False):
         tt = Table(box=box.SIMPLE)
         tt.add_column("Technology", style="green")
         tt.add_column("Category")
+        tt.add_column("Confidence")
         for tech in techs:
-            tt.add_row(tech["name"], tech["category"])
+            conf = tech.get("confidence", 1.0)
+            label = "high" if conf >= 0.9 else ("medium" if conf >= 0.7 else "low")
+            tt.add_row(tech["name"], tech["category"], f"{conf:.2f} ({label})")
         console.print(tt)
     else:
         console.print("  (none detected)")
@@ -60,7 +63,9 @@ def render(data, verbose=False, no_color=False):
     dbs = data.get("databases", [])
     if dbs:
         for db in dbs:
-            console.print(f"  • {db['name']} — {db['note']}")
+            conf = db.get("confidence", 1.0)
+            label = "high" if conf >= 0.9 else ("medium" if conf >= 0.7 else "low")
+            console.print(f"  • {db['name']} — {db['note']} (conf: {conf:.2f} {label})")
     else:
         console.print("  (none detected)")
 
@@ -127,10 +132,10 @@ def render_markdown(data):
     lines.append("")
     techs = data.get("technologies", [])
     if techs:
-        lines.append("| Technology | Category |")
-        lines.append("|---|---|")
+        lines.append("| Technology | Category | Confidence |")
+        lines.append("|---|---|---|")
         for t in techs:
-            lines.append(f"| {t['name']} | {t['category']} |")
+            lines.append(f"| {t['name']} | {t['category']} | {t.get('confidence',1.0):.2f} |")
     else:
         lines.append("_none detected_")
     lines.append("")
@@ -148,7 +153,7 @@ def render_markdown(data):
     dbs = data.get("databases", [])
     if dbs:
         for db in dbs:
-            lines.append(f"- {db['name']} — {db['note']}")
+            lines.append(f"- {db['name']} — {db['note']} (conf: {db.get('confidence',1.0):.2f})")
     else:
         lines.append("_none detected_")
     lines.append("")
